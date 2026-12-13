@@ -33,6 +33,10 @@
             </intent-filter>
 
         </activity>
+        <service
+            android:name=".detection.MediaProjectionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
     </application>
 
