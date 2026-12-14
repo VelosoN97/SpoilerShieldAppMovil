@@ -7,20 +7,24 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MediaProjectionService : Service() {
 
@@ -39,11 +43,29 @@ class MediaProjectionService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+
     private var hasReceivedFrame = false
+
+    private lateinit var textRecognitionManager: TextRecognitionManager
+    private lateinit var captureThread: HandlerThread
+    private lateinit var captureHandler: Handler
+
+    private val isProcessingFrame = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
+
         createNotificationChannel()
+
+        textRecognitionManager = TextRecognitionManager()
+
+        captureThread = HandlerThread(
+            "SpoilerShieldCaptureThread"
+        ).apply {
+            start()
+        }
+
+        captureHandler = Handler(captureThread.looper)
     }
 
     override fun onStartCommand(
@@ -51,6 +73,7 @@ class MediaProjectionService : Service() {
         flags: Int,
         startId: Int
     ): Int {
+
         when (intent?.action) {
             ACTION_START -> startCapture(intent)
             ACTION_STOP -> stopCapture()
@@ -60,6 +83,7 @@ class MediaProjectionService : Service() {
     }
 
     private fun startCapture(intent: Intent) {
+
         if (mediaProjection != null) {
             Log.w(TAG, "Ya existe una sesión de captura.")
             return
@@ -78,7 +102,10 @@ class MediaProjectionService : Service() {
             )
         }
 
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultCode = intent.getIntExtra(
+            EXTRA_RESULT_CODE,
+            0
+        )
 
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(
@@ -117,8 +144,15 @@ class MediaProjectionService : Service() {
             projection.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
-                        Log.i(TAG, "La captura fue detenida por Android.")
-                        releaseCaptureResources(stopProjection = false)
+                        Log.i(
+                            TAG,
+                            "La captura fue detenida por Android."
+                        )
+
+                        releaseCaptureResources(
+                            stopProjection = false
+                        )
+
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
@@ -134,7 +168,10 @@ class MediaProjectionService : Service() {
         }
     }
 
-    private fun createScreenCapture(projection: MediaProjection) {
+    private fun createScreenCapture(
+        projection: MediaProjection
+    ) {
+
         val windowManager = getSystemService(
             Context.WINDOW_SERVICE
         ) as WindowManager
@@ -144,11 +181,15 @@ class MediaProjectionService : Service() {
         val densityDpi: Int
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+
             val bounds = windowManager.currentWindowMetrics.bounds
+
             width = bounds.width()
             height = bounds.height()
             densityDpi = resources.displayMetrics.densityDpi
+
         } else {
+
             @Suppress("DEPRECATION")
             val metrics = DisplayMetrics()
 
@@ -172,26 +213,70 @@ class MediaProjectionService : Service() {
         imageReader = reader
 
         reader.setOnImageAvailableListener(
-            { imageReader ->
-                val image = imageReader.acquireLatestImage()
+            { source ->
 
-                if (image != null) {
-                    try {
-                        if (!hasReceivedFrame) {
-                            hasReceivedFrame = true
+                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
 
+                if (!isProcessingFrame.compareAndSet(false, true)) {
+                    image.close()
+                    return@setOnImageAvailableListener
+                }
+
+                val bitmap = try {
+                    imageToBitmap(image)
+                } catch (exception: Exception) {
+                    Log.e(TAG, "Error convirtiendo la imagen.", exception)
+                    null
+                } finally {
+                    image.close()
+                }
+
+                if (bitmap == null) {
+                    isProcessingFrame.set(false)
+                    return@setOnImageAvailableListener
+                }
+
+                if (!hasReceivedFrame) {
+                    hasReceivedFrame = true
+
+                    Log.i(
+                        TAG,
+                        "Primera imagen recibida: ${bitmap.width}x${bitmap.height}"
+                    )
+                }
+
+                textRecognitionManager.recognizeText(
+                    bitmap = bitmap,
+
+                    onSuccess = { detectedText ->
+
+                        if (detectedText.isNotBlank()) {
                             Log.i(
                                 TAG,
-                                "¡Primera imagen recibida! " +
-                                        "Tamaño: ${image.width}x${image.height}"
+                                "TEXTO OCR DETECTADO:\n$detectedText"
                             )
+                        } else {
+                            Log.i(TAG, "No se detectó texto en esta imagen.")
                         }
-                    } finally {
-                        image.close()
+
+                        bitmap.recycle()
+                        isProcessingFrame.set(false)
+                    },
+
+                    onError = { exception ->
+
+                        Log.e(
+                            TAG,
+                            "Error durante el reconocimiento OCR.",
+                            exception
+                        )
+
+                        bitmap.recycle()
+                        isProcessingFrame.set(false)
                     }
-                }
+                )
             },
-            Handler(Looper.getMainLooper())
+            captureHandler
         )
 
         virtualDisplay = projection.createVirtualDisplay(
@@ -202,7 +287,7 @@ class MediaProjectionService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader.surface,
             null,
-            Handler(Looper.getMainLooper())
+            captureHandler
         )
 
         if (virtualDisplay == null) {
@@ -214,9 +299,46 @@ class MediaProjectionService : Service() {
         Log.i(TAG, "VirtualDisplay creado correctamente.")
     }
 
+    private fun imageToBitmap(image: Image): Bitmap {
+
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+
+        val rowPadding = rowStride - (pixelStride * image.width)
+
+        val paddedWidth = image.width + (rowPadding / pixelStride)
+
+        val paddedBitmap = Bitmap.createBitmap(
+            paddedWidth,
+            image.height,
+            Bitmap.Config.ARGB_8888
+        )
+
+        buffer.rewind()
+        paddedBitmap.copyPixelsFromBuffer(buffer)
+
+        val croppedBitmap = Bitmap.createBitmap(
+            paddedBitmap,
+            0,
+            0,
+            image.width,
+            image.height
+        )
+
+        paddedBitmap.recycle()
+
+        return croppedBitmap
+    }
+
     private fun stopCapture() {
+
         Log.i(TAG, "Deteniendo captura...")
+
         releaseCaptureResources()
+
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -224,15 +346,16 @@ class MediaProjectionService : Service() {
     private fun releaseCaptureResources(
         stopProjection: Boolean = true
     ) {
+
         val projection = mediaProjection
         mediaProjection = null
-
-        virtualDisplay?.release()
-        virtualDisplay = null
 
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+
+        virtualDisplay?.release()
+        virtualDisplay = null
 
         hasReceivedFrame = false
 
@@ -242,6 +365,7 @@ class MediaProjectionService : Service() {
     }
 
     private fun createNotification(): Notification {
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("SpoilerShield")
             .setContentText("Protección de pantalla activa")
@@ -251,7 +375,9 @@ class MediaProjectionService : Service() {
     }
 
     private fun createNotificationChannel() {
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Captura de pantalla",
@@ -269,7 +395,17 @@ class MediaProjectionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+
         releaseCaptureResources()
+
+        if (::textRecognitionManager.isInitialized) {
+            textRecognitionManager.close()
+        }
+
+        if (::captureThread.isInitialized) {
+            captureThread.quitSafely()
+        }
+
         super.onDestroy()
     }
 }
