@@ -1,0 +1,34 @@
+package com.spoilershield.app.network
+
+import com.google.gson.annotations.SerializedName
+
+data class TmdbSearchResponse(
+    val page: Int,
+    val results: List<TmdbMedia>,
+    @SerializedName("total_pages")
+    val totalPages: Int,
+    @SerializedName("total_results")
+    var totalResults: Int
+)
+
+data class TmdbMedia(
+    val id: Int,
+    val title: String? = null,
+    @SerializedName("name")
+    val name: String? = null,
+    @SerializedName("poster_path")
+    val posterPath: String? = null,
+    @SerializedName("release_date")
+    val releaseDate: String? = null,
+    @SerializedName("first_air_date")
+    val firstAirDate: String? = null,
+    val overview: String? = null,
+    @SerializedName("media_type")
+    val mediaType: String? = null
+) {
+    val displayTitle: String
+        get() = title ?: name ?: "Título desconocido"
+
+    val displayDate: String
+        get() = releaseDate ?: firstAirDate ?: ""
+}
