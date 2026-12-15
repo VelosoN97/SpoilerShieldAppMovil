@@ -23,7 +23,7 @@ object RetrofitClient {
             val newRequest = originalRequest.newBuilder()
                 .addHeader(
                     "Authorization",
-                    "Bearer ${BuildConfig.TMDB_API_KEY}"
+                    "Bearer ${BuildConfig.TMDB_READ_ACCESS_TOKEN}"
                 )
                 .addHeader(
                     "accept",
