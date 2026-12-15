@@ -36,7 +36,8 @@ class ProtectedMediaViewModel(
     // Agregar una película o serie
     fun addMedia(
         title: String,
-        mediaType: String
+        mediaType: String,
+        tmdbId: Int? = null
     ) {
         if (title.isBlank()) return
 
@@ -44,7 +45,8 @@ class ProtectedMediaViewModel(
             repository.insertMedia(
                 ProtectedMediaEntity(
                     title = title.trim(),
-                    mediaType = mediaType
+                    mediaType = mediaType,
+                    tmdbId = tmdbId
                 )
             )
         }

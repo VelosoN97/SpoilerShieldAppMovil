@@ -1,3 +1,4 @@
+
 package com.spoilershield.app.database
 
 import androidx.room.Entity
@@ -11,12 +12,15 @@ data class ProtectedMediaEntity(
 
     val title: String,
 
-    //peliculas o series
+    // MOVIE o SERIES
     val mediaType: String,
 
-    //indica si la protección está activada
+    // Identificador original de TMDb
+    val tmdbId: Int? = null,
+
+    // Indica si la protección está activada
     val isActive: Boolean = true,
 
-    //fecha de registro
+    // Fecha de registro
     val createdAt: Long = System.currentTimeMillis()
 )

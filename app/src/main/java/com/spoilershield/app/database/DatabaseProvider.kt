@@ -14,7 +14,9 @@ object DatabaseProvider {
                 context.applicationContext,
                 SpoilerShieldDatabase::class.java,
                 "spoiler_shield_database"
-            ).build()
+            )
+                .fallbackToDestructiveMigration(true)
+                .build()
 
             INSTANCE = instance
 
