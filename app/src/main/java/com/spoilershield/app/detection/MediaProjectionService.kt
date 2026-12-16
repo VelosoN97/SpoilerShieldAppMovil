@@ -1,3 +1,4 @@
+
 package com.spoilershield.app.detection
 
 import android.app.Notification
@@ -24,7 +25,16 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
+import com.spoilershield.app.database.DatabaseProvider
+import com.spoilershield.app.repository.ProtectedMediaRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class MediaProjectionService : Service() {
 
@@ -52,6 +62,21 @@ class MediaProjectionService : Service() {
 
     private val isProcessingFrame = AtomicBoolean(false)
 
+    // Corrutinas independientes de la interfaz.
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO
+    )
+
+    // Lista actualizada de contenidos protegidos.
+    private val protectedTitles = AtomicReference<List<SpoilerMatch>>(
+        emptyList()
+    )
+
+    // Evita registrar repetidamente la misma coincidencia.
+    private val lastLoggedMatches = AtomicReference<Set<String>>(
+        emptySet()
+    )
+
     override fun onCreate() {
         super.onCreate()
 
@@ -66,6 +91,60 @@ class MediaProjectionService : Service() {
         }
 
         captureHandler = Handler(captureThread.looper)
+
+        observeProtectedMedia()
+    }
+
+    /**
+     * Observa Room y mantiene actualizada
+     * la lista de películas y series protegidas.
+     */
+    private fun observeProtectedMedia() {
+
+        serviceScope.launch {
+            try {
+                val database = DatabaseProvider.getDatabase(
+                    applicationContext
+                )
+
+                val repository = ProtectedMediaRepository(
+                    database.protectedMediaDao()
+                )
+
+                repository.getActiveMedia().collect { mediaList ->
+
+                    val updatedTitles = mediaList.map { media ->
+
+                        SpoilerMatch(
+                            title = media.title,
+                            mediaType = media.mediaType
+                        )
+                    }
+
+                    protectedTitles.set(updatedTitles)
+
+                    Log.i(
+                        TAG,
+                        "Contenidos protegidos actualizados: ${updatedTitles.size}"
+                    )
+
+                    updatedTitles.forEach { media ->
+                        Log.d(
+                            TAG,
+                            "Protegido: ${media.title} (${media.mediaType})"
+                        )
+                    }
+                }
+
+            } catch (exception: Exception) {
+
+                Log.e(
+                    TAG,
+                    "Error observando contenidos protegidos.",
+                    exception
+                )
+            }
+        }
     }
 
     override fun onStartCommand(
@@ -215,7 +294,8 @@ class MediaProjectionService : Service() {
         reader.setOnImageAvailableListener(
             { source ->
 
-                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                val image = source.acquireLatestImage()
+                    ?: return@setOnImageAvailableListener
 
                 if (!isProcessingFrame.compareAndSet(false, true)) {
                     image.close()
@@ -251,12 +331,55 @@ class MediaProjectionService : Service() {
                     onSuccess = { detectedText ->
 
                         if (detectedText.isNotBlank()) {
+
                             Log.i(
                                 TAG,
                                 "TEXTO OCR DETECTADO:\n$detectedText"
                             )
+
+                            // Obtener la lista actual de Room.
+                            val currentProtectedTitles =
+                                protectedTitles.get()
+
+                            // Comparar el texto reconocido.
+                            val matches = SpoilerDetector.detect(
+                                recognizedText = detectedText,
+                                protectedTitles = currentProtectedTitles
+                            )
+
+                            val currentMatches = matches
+                                .map {
+                                    "${it.mediaType}:${it.title}"
+                                }
+                                .toSet()
+
+                            if (currentMatches.isNotEmpty()) {
+
+                                if (lastLoggedMatches.getAndSet(
+                                        currentMatches
+                                    ) != currentMatches
+                                ) {
+
+                                    matches.forEach { match ->
+
+                                        Log.w(
+                                            TAG,
+                                            "POSIBLE SPOILER DETECTADO: ${match.title} (${match.mediaType})"
+                                        )
+                                    }
+                                }
+
+                            } else {
+                                lastLoggedMatches.set(emptySet())
+                            }
+
                         } else {
-                            Log.i(TAG, "No se detectó texto en esta imagen.")
+                            Log.i(
+                                TAG,
+                                "No se detectó texto en esta imagen."
+                            )
+
+                            lastLoggedMatches.set(emptySet())
                         }
 
                         bitmap.recycle()
@@ -358,6 +481,8 @@ class MediaProjectionService : Service() {
         virtualDisplay = null
 
         hasReceivedFrame = false
+        isProcessingFrame.set(false)
+        lastLoggedMatches.set(emptySet())
 
         if (stopProjection) {
             projection?.stop()
@@ -397,6 +522,8 @@ class MediaProjectionService : Service() {
     override fun onDestroy() {
 
         releaseCaptureResources()
+
+        serviceScope.cancel()
 
         if (::textRecognitionManager.isInitialized) {
             textRecognitionManager.close()
