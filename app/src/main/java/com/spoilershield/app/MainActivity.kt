@@ -1,7 +1,10 @@
 
 package com.spoilershield.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spoilershield.app.database.DatabaseProvider
 import com.spoilershield.app.detection.MediaCaptureManager
@@ -98,6 +102,8 @@ fun SpoilerShieldApp() {
         mutableStateOf("Esperando autorización")
     }
 
+    // LANZADOR DE AUTORIZACION DE CAPTURA
+
     val captureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -121,6 +127,25 @@ fun SpoilerShieldApp() {
             statusMessage = "Autorización no concedida"
         }
     }
+
+    // LANZADOR DE PERMISO DE NOTIFICACIONES
+
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { isGranted ->
+
+            if (isGranted) {
+
+                captureLauncher.launch(
+                    captureManager.createCaptureIntent()
+                )
+
+            } else {
+
+                statusMessage = "Permiso de notificaciones denegado"
+            }
+        }
 
     // PANTALLA DE BUSQUEDA
 
@@ -329,9 +354,36 @@ fun SpoilerShieldApp() {
 
                                     if (!isProtectionActive) {
 
-                                        captureLauncher.launch(
-                                            captureManager.createCaptureIntent()
-                                        )
+                                        if (
+                                            Build.VERSION.SDK_INT >=
+                                            Build.VERSION_CODES.TIRAMISU
+                                        ) {
+
+                                            val permissionGranted =
+                                                ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                ) == PackageManager.PERMISSION_GRANTED
+
+                                            if (permissionGranted) {
+
+                                                captureLauncher.launch(
+                                                    captureManager.createCaptureIntent()
+                                                )
+
+                                            } else {
+
+                                                notificationPermissionLauncher.launch(
+                                                    Manifest.permission.POST_NOTIFICATIONS
+                                                )
+                                            }
+
+                                        } else {
+
+                                            captureLauncher.launch(
+                                                captureManager.createCaptureIntent()
+                                            )
+                                        }
 
                                     } else {
 
