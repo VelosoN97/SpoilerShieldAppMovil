@@ -57,6 +57,8 @@ class MediaProjectionService : Service() {
     private var hasReceivedFrame = false
 
     private lateinit var textRecognitionManager: TextRecognitionManager
+    private lateinit var spoilerNotificationManager: SpoilerNotificationManager
+
     private lateinit var captureThread: HandlerThread
     private lateinit var captureHandler: Handler
 
@@ -72,7 +74,7 @@ class MediaProjectionService : Service() {
         emptyList()
     )
 
-    // Evita registrar repetidamente la misma coincidencia.
+    // Evita registrar y notificar repetidamente la misma coincidencia.
     private val lastLoggedMatches = AtomicReference<Set<String>>(
         emptySet()
     )
@@ -83,6 +85,11 @@ class MediaProjectionService : Service() {
         createNotificationChannel()
 
         textRecognitionManager = TextRecognitionManager()
+
+        // Inicializar el administrador de notificaciones.
+        spoilerNotificationManager = SpoilerNotificationManager(
+            applicationContext
+        )
 
         captureThread = HandlerThread(
             "SpoilerShieldCaptureThread"
@@ -365,6 +372,12 @@ class MediaProjectionService : Service() {
                                         Log.w(
                                             TAG,
                                             "POSIBLE SPOILER DETECTADO: ${match.title} (${match.mediaType})"
+                                        )
+
+                                        // Enviar notificación al dispositivo.
+                                        spoilerNotificationManager.showPossibleSpoiler(
+                                            title = match.title,
+                                            mediaType = match.mediaType
                                         )
                                     }
                                 }
