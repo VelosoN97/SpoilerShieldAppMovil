@@ -11,6 +11,17 @@ data class SpoilerMatch(
 
 object SpoilerDetector {
 
+    // Títulos alternativos conocidos.
+    // Las equivalencias se pueden ampliar posteriormente.
+    private val titleAliases = mapOf(
+        "vengadores doomsday" to listOf(
+            "avengers doomsday"
+        ),
+        "avengers doomsday" to listOf(
+            "vengadores doomsday"
+        )
+    )
+
     // Expresiones que pueden indicar una revelación argumental.
     private val spoilerIndicators = listOf(
 
@@ -65,7 +76,7 @@ object SpoilerDetector {
 
         val normalizedText = normalize(recognizedText)
 
-        // Comprobar si el texto contiene algún indicador de spoiler.
+        // Comprobar indicadores de posibles spoilers.
         val containsSpoilerIndicator = spoilerIndicators.any { indicator ->
 
             val pattern = Regex(
@@ -75,29 +86,51 @@ object SpoilerDetector {
             pattern.containsMatchIn(normalizedText)
         }
 
-        // Sin indicios de spoiler, no generar coincidencias.
         if (!containsSpoilerIndicator) {
             return emptyList()
         }
 
-        // Buscar los títulos protegidos.
+        // Comprobar títulos protegidos y sus variantes.
         return protectedTitles.filter { protectedMedia ->
 
-            val normalizedTitle = normalize(protectedMedia.title)
+            val variants = getTitleVariants(protectedMedia.title)
 
-            if (normalizedTitle.isBlank()) {
-                false
-            } else {
+            variants.any { variant ->
 
-                val pattern = Regex(
-                    "(?<![a-z0-9])${Regex.escape(normalizedTitle)}(?![a-z0-9])"
-                )
+                if (variant.isBlank()) {
+                    false
+                } else {
 
-                pattern.containsMatchIn(normalizedText)
+                    val pattern = Regex(
+                        "(?<![a-z0-9])${Regex.escape(variant)}(?![a-z0-9])"
+                    )
+
+                    pattern.containsMatchIn(normalizedText)
+                }
             }
         }
     }
 
+    /**
+     * Obtiene el título original y sus títulos alternativos.
+     */
+    private fun getTitleVariants(title: String): Set<String> {
+
+        val normalizedTitle = normalize(title)
+
+        val variants = mutableSetOf(normalizedTitle)
+
+        // Buscar equivalencias registradas.
+        titleAliases[normalizedTitle]?.let { aliases ->
+            variants.addAll(aliases.map { normalize(it) })
+        }
+
+        return variants
+    }
+
+    /**
+     * Normaliza mayúsculas, acentos y signos de puntuación.
+     */
     private fun normalize(text: String): String {
 
         val withoutAccents = Normalizer.normalize(
