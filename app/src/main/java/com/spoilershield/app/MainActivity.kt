@@ -77,6 +77,14 @@ fun SpoilerShieldApp() {
     )
 
     val mediaList by mediaViewModel.mediaList.collectAsState()
+    // Estado de sincronización de títulos originales
+    val isUpdatingOriginalTitles by
+    mediaViewModel.isUpdatingOriginalTitles.collectAsState()
+
+// Sincronizar títulos originales al abrir la aplicación
+    LaunchedEffect(Unit) {
+        mediaViewModel.synchronizeOriginalTitles()
+    }
 
     // VIEWMODEL DE TMDB
 

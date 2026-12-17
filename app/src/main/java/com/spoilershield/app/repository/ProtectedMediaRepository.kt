@@ -1,3 +1,4 @@
+
 package com.spoilershield.app.repository
 
 import com.spoilershield.app.database.ProtectedMediaDao
@@ -7,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 class ProtectedMediaRepository(
     private val protectedMediaDao: ProtectedMediaDao
 ) {
+
     // Obtener todas las películas y series
     fun getAllMedia(): Flow<List<ProtectedMediaEntity>> {
         return protectedMediaDao.getAllMedia()
@@ -24,6 +26,22 @@ class ProtectedMediaRepository(
         return protectedMediaDao.getMediaById(mediaId)
     }
 
+    // Obtener contenidos sin título original
+    suspend fun getMediaWithoutOriginalTitle(): List<ProtectedMediaEntity> {
+        return protectedMediaDao.getMediaWithoutOriginalTitle()
+    }
+
+    // Actualizar únicamente el título original
+    suspend fun updateOriginalTitle(
+        mediaId: Int,
+        originalTitle: String
+    ) {
+        protectedMediaDao.updateOriginalTitle(
+            mediaId,
+            originalTitle
+        )
+    }
+
     // Registrar una película o serie
     suspend fun insertMedia(
         media: ProtectedMediaEntity
@@ -31,7 +49,7 @@ class ProtectedMediaRepository(
         protectedMediaDao.insertMedia(media)
     }
 
-    // Actualizar información
+    // Actualizar información completa
     suspend fun updateMedia(
         media: ProtectedMediaEntity
     ) {
