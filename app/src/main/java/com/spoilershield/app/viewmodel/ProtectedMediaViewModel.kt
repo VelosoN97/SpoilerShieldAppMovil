@@ -1,6 +1,6 @@
+
 package com.spoilershield.app.viewmodel
 
-import android.icu.text.CaseMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spoilershield.app.database.ProtectedMediaEntity
@@ -24,7 +24,7 @@ class ProtectedMediaViewModel(
         loadMedia()
     }
 
-    // Cargar películas y series
+    // Cargar películas y series.
     private fun loadMedia() {
         viewModelScope.launch {
             repository.getAllMedia().collect { media ->
@@ -33,11 +33,12 @@ class ProtectedMediaViewModel(
         }
     }
 
-    // Agregar una película o serie
+    // Agregar una película o serie.
     fun addMedia(
         title: String,
         mediaType: String,
-        tmdbId: Int? = null
+        tmdbId: Int? = null,
+        originalTitle: String? = null
     ) {
         if (title.isBlank()) return
 
@@ -45,6 +46,9 @@ class ProtectedMediaViewModel(
             repository.insertMedia(
                 ProtectedMediaEntity(
                     title = title.trim(),
+                    originalTitle = originalTitle?.trim()?.takeIf {
+                        it.isNotEmpty()
+                    },
                     mediaType = mediaType,
                     tmdbId = tmdbId
                 )
@@ -52,14 +56,14 @@ class ProtectedMediaViewModel(
         }
     }
 
-    // Eliminar contenido
+    // Eliminar contenido.
     fun deleteMedia(media: ProtectedMediaEntity) {
         viewModelScope.launch {
             repository.deleteMedia(media)
         }
     }
 
-    // Activar o desactivar protección
+    // Activar o desactivar protección.
     fun updateProtection(
         mediaId: Int,
         active: Boolean

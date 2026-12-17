@@ -124,7 +124,8 @@ class MediaProjectionService : Service() {
 
                         SpoilerMatch(
                             title = media.title,
-                            mediaType = media.mediaType
+                            mediaType = media.mediaType,
+                            originalTitle = media.originalTitle
                         )
                     }
 
@@ -138,7 +139,7 @@ class MediaProjectionService : Service() {
                     updatedTitles.forEach { media ->
                         Log.d(
                             TAG,
-                            "Protegido: ${media.title} (${media.mediaType})"
+                            "Protegido: ${media.title} | Original: (${media.originalTitle})"
                         )
                     }
                 }

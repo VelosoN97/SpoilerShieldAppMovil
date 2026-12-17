@@ -12,15 +12,18 @@ data class ProtectedMediaEntity(
 
     val title: String,
 
+    // Título original proporcionado por TMDb.
+    val originalTitle: String? = null,
+
     // MOVIE o SERIES
     val mediaType: String,
 
-    // Identificador original de TMDb
+    // Identificador original de TMDb.
     val tmdbId: Int? = null,
 
-    // Indica si la protección está activada
+    // Indica si la protección está activada.
     val isActive: Boolean = true,
 
-    // Fecha de registro
+    // Fecha de registro.
     val createdAt: Long = System.currentTimeMillis()
 )

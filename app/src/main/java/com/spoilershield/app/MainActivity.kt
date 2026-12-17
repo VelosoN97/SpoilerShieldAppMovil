@@ -164,7 +164,8 @@ fun SpoilerShieldApp() {
                 mediaViewModel.addMedia(
                     title = media.displayTitle,
                     mediaType = mediaType,
-                    tmdbId = media.id
+                    tmdbId = media.id,
+                    originalTitle = media.displayOriginalTitle
                 )
 
                 tmdbViewModel.clearResults()
