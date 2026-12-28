@@ -18,8 +18,8 @@ object SpoilerDetector {
         "avengers doomsday" to listOf("vengadores doomsday")
     )
 
+    // Indicadores habituales de posibles spoilers.
     private val spoilerIndicators = listOf(
-
         // Español
         "muere",
         "muerto",
@@ -30,6 +30,7 @@ object SpoilerDetector {
         "traiciona",
         "traicion",
         "sobrevive",
+        "sobrevivir",
         "sobreviviente",
         "revela su identidad",
         "identidad secreta",
@@ -45,11 +46,15 @@ object SpoilerDetector {
 
         // Inglés
         "dies",
+        "die",
         "dead",
         "killed",
         "betrays",
         "betrayal",
+        "survive",
         "survives",
+        "survived",
+        "survivor",
         "secret identity",
         "true villain",
         "ending explained",
@@ -58,10 +63,9 @@ object SpoilerDetector {
         "after credits scene",
         "major revelation",
         "shocking twist"
-
     ).map { normalize(it) }
 
-    // Palabras y expresiones que pueden negar un indicador.
+    // Negaciones que pueden cambiar el sentido de un indicador.
     private val negationIndicators = listOf(
         "no",
         "not",
@@ -84,6 +88,18 @@ object SpoilerDetector {
         "jamas",
         "tampoco"
     ).map { normalize(it) }
+
+    // Indicadores relacionados con sobrevivir.
+    // Una negación delante de ellos también puede revelar un spoiler.
+    private val survivalIndicators = setOf(
+        "sobrevive",
+        "sobrevivir",
+        "sobreviviente",
+        "survive",
+        "survives",
+        "survived",
+        "survivor"
+    )
 
     fun detect(
         recognizedBlocks: List<String>,
@@ -150,7 +166,13 @@ object SpoilerDetector {
                     negationPattern.containsMatchIn(precedingContext)
                 }
 
-                !isNegated
+                // "No muere" o "does not die" no activan alerta.
+                // "No sobrevive" o "does not survive" sí pueden ser spoilers.
+                if (indicator in survivalIndicators) {
+                    true
+                } else {
+                    !isNegated
+                }
             }
         }
     }
