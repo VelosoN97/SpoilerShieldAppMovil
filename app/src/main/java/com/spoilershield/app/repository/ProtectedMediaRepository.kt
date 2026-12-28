@@ -31,7 +31,7 @@ class ProtectedMediaRepository(
         return protectedMediaDao.getMediaWithoutOriginalTitle()
     }
 
-    // Actualizar únicamente el título original
+    // Actualizar título original
     suspend fun updateOriginalTitle(
         mediaId: Int,
         originalTitle: String
@@ -39,6 +39,22 @@ class ProtectedMediaRepository(
         protectedMediaDao.updateOriginalTitle(
             mediaId,
             originalTitle
+        )
+    }
+
+    // Obtener contenidos sin títulos alternativos
+    suspend fun getMediaWithoutAlternativeTitles(): List<ProtectedMediaEntity> {
+        return protectedMediaDao.getMediaWithoutAlternativeTitles()
+    }
+
+    // Actualizar títulos alternativos
+    suspend fun updateAlternativeTitles(
+        mediaId: Int,
+        alternativeTitles: String
+    ) {
+        protectedMediaDao.updateAlternativeTitles(
+            mediaId,
+            alternativeTitles
         )
     }
 

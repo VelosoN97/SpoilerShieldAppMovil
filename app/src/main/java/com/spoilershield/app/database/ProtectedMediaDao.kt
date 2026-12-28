@@ -24,7 +24,7 @@ interface ProtectedMediaDao {
     @Query("SELECT * FROM protected_media WHERE id = :mediaId")
     suspend fun getMediaById(mediaId: Int): ProtectedMediaEntity?
 
-    // Obtener contenidos que todavía no tienen título original
+    // Obtener contenidos sin título original
     @Query("""
         SELECT * FROM protected_media
         WHERE originalTitle IS NULL
@@ -32,7 +32,7 @@ interface ProtectedMediaDao {
     """)
     suspend fun getMediaWithoutOriginalTitle(): List<ProtectedMediaEntity>
 
-    // Actualizar únicamente el título original
+    // Actualizar título original
     @Query("""
         UPDATE protected_media
         SET originalTitle = :originalTitle
@@ -41,6 +41,25 @@ interface ProtectedMediaDao {
     suspend fun updateOriginalTitle(
         mediaId: Int,
         originalTitle: String
+    )
+
+    // Obtener contenidos sin títulos alternativos
+    @Query("""
+        SELECT * FROM protected_media
+        WHERE alternativeTitles IS NULL
+        AND tmdbId IS NOT NULL
+    """)
+    suspend fun getMediaWithoutAlternativeTitles(): List<ProtectedMediaEntity>
+
+    // Actualizar títulos alternativos
+    @Query("""
+        UPDATE protected_media
+        SET alternativeTitles = :alternativeTitles
+        WHERE id = :mediaId
+    """)
+    suspend fun updateAlternativeTitles(
+        mediaId: Int,
+        alternativeTitles: String
     )
 
     // Insertar una película o serie
@@ -55,7 +74,7 @@ interface ProtectedMediaDao {
     @Delete
     suspend fun deleteMedia(media: ProtectedMediaEntity)
 
-    // Activar o desactivar la protección
+    // Activar o desactivar protección
     @Query("UPDATE protected_media SET isActive = :active WHERE id = :mediaId")
     suspend fun updateProtectionStatus(
         mediaId: Int,

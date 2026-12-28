@@ -22,9 +22,7 @@ class TmdbRepository {
                 )
             } else {
                 Result.failure(
-                    Exception(
-                        "Error al buscar películas: ${response.code()}"
-                    )
+                    Exception("Error al buscar películas: ${response.code()}")
                 )
             }
 
@@ -47,9 +45,7 @@ class TmdbRepository {
                 )
             } else {
                 Result.failure(
-                    Exception(
-                        "Error al buscar series: ${response.code()}"
-                    )
+                    Exception("Error al buscar series: ${response.code()}")
                 )
             }
 
@@ -67,21 +63,12 @@ class TmdbRepository {
             val response = api.getMovieDetails(movieId)
 
             if (response.isSuccessful) {
-                val media = response.body()
-
-                if (media != null) {
-                    Result.success(media)
-                } else {
-                    Result.failure(
-                        Exception("TMDb devolvió una respuesta vacía.")
-                    )
-                }
-
+                response.body()?.let {
+                    Result.success(it)
+                } ?: Result.failure(Exception("Respuesta vacía de TMDb"))
             } else {
                 Result.failure(
-                    Exception(
-                        "Error al obtener película: ${response.code()}"
-                    )
+                    Exception("Error al obtener película: ${response.code()}")
                 )
             }
 
@@ -99,21 +86,66 @@ class TmdbRepository {
             val response = api.getSeriesDetails(seriesId)
 
             if (response.isSuccessful) {
-                val media = response.body()
+                response.body()?.let {
+                    Result.success(it)
+                } ?: Result.failure(Exception("Respuesta vacía de TMDb"))
+            } else {
+                Result.failure(
+                    Exception("Error al obtener serie: ${response.code()}")
+                )
+            }
 
-                if (media != null) {
-                    Result.success(media)
-                } else {
-                    Result.failure(
-                        Exception("TMDb devolvió una respuesta vacía.")
-                    )
-                }
+        } catch (exception: Exception) {
+            Result.failure(exception)
+        }
+    }
+
+    // Obtener títulos alternativos de una película
+    suspend fun getMovieAlternativeTitles(
+        movieId: Int
+    ): Result<List<String>> {
+
+        return try {
+            val response = api.getMovieAlternativeTitles(movieId)
+
+            if (response.isSuccessful) {
+                val titles = response.body()?.titles
+                    ?.map { it.title }
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList()
+
+                Result.success(titles)
 
             } else {
                 Result.failure(
-                    Exception(
-                        "Error al obtener serie: ${response.code()}"
-                    )
+                    Exception("Error al obtener títulos alternativos: ${response.code()}")
+                )
+            }
+
+        } catch (exception: Exception) {
+            Result.failure(exception)
+        }
+    }
+
+    // Obtener títulos alternativos de una serie
+    suspend fun getSeriesAlternativeTitles(
+        seriesId: Int
+    ): Result<List<String>> {
+
+        return try {
+            val response = api.getSeriesAlternativeTitles(seriesId)
+
+            if (response.isSuccessful) {
+                val titles = response.body()?.results
+                    ?.map { it.title }
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList()
+
+                Result.success(titles)
+
+            } else {
+                Result.failure(
+                    Exception("Error al obtener títulos alternativos: ${response.code()}")
                 )
             }
 

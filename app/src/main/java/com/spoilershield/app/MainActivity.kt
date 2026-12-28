@@ -81,9 +81,14 @@ fun SpoilerShieldApp() {
     val isUpdatingOriginalTitles by
     mediaViewModel.isUpdatingOriginalTitles.collectAsState()
 
-// Sincronizar títulos originales al abrir la aplicación
+// Sincronizar títulos al abrir la aplicación
     LaunchedEffect(Unit) {
+
+        // Recuperar títulos originales pendientes
         mediaViewModel.synchronizeOriginalTitles()
+
+        // Recuperar títulos alternativos pendientes
+        mediaViewModel.synchronizeAlternativeTitles()
     }
 
     // VIEWMODEL DE TMDB

@@ -23,17 +23,29 @@ interface TmdbApiService {
         @Query("language") language: String = "es-CL"
     ): Response<TmdbSearchResponse>
 
-    // Obtener detalles de una película por su ID
+    // Obtener detalles de una película
     @GET("movie/{movieId}")
     suspend fun getMovieDetails(
         @Path("movieId") movieId: Int,
         @Query("language") language: String = "es-CL"
     ): Response<TmdbMedia>
 
-    // Obtener detalles de una serie por su ID
+    // Obtener detalles de una serie
     @GET("tv/{seriesId}")
     suspend fun getSeriesDetails(
         @Path("seriesId") seriesId: Int,
         @Query("language") language: String = "es-CL"
     ): Response<TmdbMedia>
+
+    // Obtener títulos alternativos de una película
+    @GET("movie/{movieId}/alternative_titles")
+    suspend fun getMovieAlternativeTitles(
+        @Path("movieId") movieId: Int
+    ): Response<TmdbMovieAlternativeTitlesResponse>
+
+    // Obtener títulos alternativos de una serie
+    @GET("tv/{seriesId}/alternative_titles")
+    suspend fun getSeriesAlternativeTitles(
+        @Path("seriesId") seriesId: Int
+    ): Response<TmdbSeriesAlternativeTitlesResponse>
 }

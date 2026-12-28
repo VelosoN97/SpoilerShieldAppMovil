@@ -49,3 +49,23 @@ data class TmdbMedia(
     val displayDate: String
         get() = releaseDate ?: firstAirDate ?: ""
 }
+
+// Respuesta de títulos alternativos de películas
+data class TmdbMovieAlternativeTitlesResponse(
+    val titles: List<TmdbAlternativeTitle> = emptyList()
+)
+
+// Respuesta de títulos alternativos de series
+data class TmdbSeriesAlternativeTitlesResponse(
+    val results: List<TmdbAlternativeTitle> = emptyList()
+)
+
+// Modelo individual de un título alternativo
+data class TmdbAlternativeTitle(
+    val title: String,
+
+    @SerializedName("iso_3166_1")
+    val countryCode: String? = null,
+
+    val type: String? = null
+)

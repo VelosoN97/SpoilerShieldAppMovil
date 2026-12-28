@@ -24,7 +24,6 @@ import android.os.Looper
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
 import com.spoilershield.app.database.DatabaseProvider
 import com.spoilershield.app.repository.ProtectedMediaRepository
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +34,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 
 class MediaProjectionService : Service() {
 
@@ -64,17 +65,14 @@ class MediaProjectionService : Service() {
 
     private val isProcessingFrame = AtomicBoolean(false)
 
-    // Corrutinas independientes de la interfaz.
     private val serviceScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO
     )
 
-    // Lista actualizada de contenidos protegidos.
     private val protectedTitles = AtomicReference<List<SpoilerMatch>>(
         emptyList()
     )
 
-    // Evita registrar y notificar repetidamente la misma coincidencia.
     private val lastLoggedMatches = AtomicReference<Set<String>>(
         emptySet()
     )
@@ -86,7 +84,6 @@ class MediaProjectionService : Service() {
 
         textRecognitionManager = TextRecognitionManager()
 
-        // Inicializar el administrador de notificaciones.
         spoilerNotificationManager = SpoilerNotificationManager(
             applicationContext
         )
@@ -102,10 +99,6 @@ class MediaProjectionService : Service() {
         observeProtectedMedia()
     }
 
-    /**
-     * Observa Room y mantiene actualizada
-     * la lista de películas y series protegidas.
-     */
     private fun observeProtectedMedia() {
 
         serviceScope.launch {
@@ -122,10 +115,36 @@ class MediaProjectionService : Service() {
 
                     val updatedTitles = mediaList.map { media ->
 
+                        val alternativeTitles = try {
+
+                            if (media.alternativeTitles.isNullOrBlank()) {
+                                emptyList()
+                            } else {
+
+                                val type = object : TypeToken<List<String>>() {}.type
+
+                                Gson().fromJson<List<String>>(
+                                    media.alternativeTitles,
+                                    type
+                                ) ?: emptyList()
+                            }
+
+                        } catch (exception: Exception) {
+
+                            Log.e(
+                                TAG,
+                                "Error leyendo títulos alternativos de ${media.title}",
+                                exception
+                            )
+
+                            emptyList()
+                        }
+
                         SpoilerMatch(
                             title = media.title,
                             mediaType = media.mediaType,
-                            originalTitle = media.originalTitle
+                            originalTitle = media.originalTitle,
+                            alternativeTitles = alternativeTitles
                         )
                     }
 
@@ -137,9 +156,10 @@ class MediaProjectionService : Service() {
                     )
 
                     updatedTitles.forEach { media ->
+
                         Log.d(
                             TAG,
-                            "Protegido: ${media.title} | Original: (${media.originalTitle})"
+                            "Protegido: ${media.title} | Original: ${media.originalTitle} | Alternativos: ${media.alternativeTitles}"
                         )
                     }
                 }
@@ -336,22 +356,28 @@ class MediaProjectionService : Service() {
                 textRecognitionManager.recognizeText(
                     bitmap = bitmap,
 
-                    onSuccess = { detectedText ->
+                    onSuccess = { detectedBlocks ->
 
-                        if (detectedText.isNotBlank()) {
+                        if (detectedBlocks.isNotEmpty()) {
 
                             Log.i(
                                 TAG,
-                                "TEXTO OCR DETECTADO:\n$detectedText"
+                                "BLOQUES OCR DETECTADOS: ${detectedBlocks.size}"
                             )
 
-                            // Obtener la lista actual de Room.
+                            detectedBlocks.forEachIndexed { index, block ->
+
+                                Log.d(
+                                    TAG,
+                                    "BLOQUE ${index + 1}: $block"
+                                )
+                            }
+
                             val currentProtectedTitles =
                                 protectedTitles.get()
 
-                            // Comparar el texto reconocido.
                             val matches = SpoilerDetector.detect(
-                                recognizedText = detectedText,
+                                recognizedBlocks = detectedBlocks,
                                 protectedTitles = currentProtectedTitles
                             )
 
@@ -375,7 +401,6 @@ class MediaProjectionService : Service() {
                                             "POSIBLE SPOILER DETECTADO: ${match.title} (${match.mediaType})"
                                         )
 
-                                        // Enviar notificación al dispositivo.
                                         spoilerNotificationManager.showPossibleSpoiler(
                                             title = match.title,
                                             mediaType = match.mediaType
@@ -388,9 +413,10 @@ class MediaProjectionService : Service() {
                             }
 
                         } else {
+
                             Log.i(
                                 TAG,
-                                "No se detectó texto en esta imagen."
+                                "No se detectaron bloques de texto en esta imagen."
                             )
 
                             lastLoggedMatches.set(emptySet())
@@ -505,7 +531,7 @@ class MediaProjectionService : Service() {
 
     private fun createNotification(): Notification {
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("SpoilerShield")
             .setContentText("Protección de pantalla activa")
             .setSmallIcon(android.R.drawable.ic_menu_view)
